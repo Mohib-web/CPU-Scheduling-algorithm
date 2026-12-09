@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCHED/LAB — CPU Scheduling Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+
+<!-- ================= HEADER ================= -->
+<header class="hdr">
+  <div class="logo"><span class="logo-block"></span>SCHED<span class="slash">/</span>LAB</div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-view="simulator"><span class="idx">01</span>Simulate</button>
+    <button class="tab" data-view="compare"><span class="idx">02</span>Compare</button>
+    <button class="tab" data-view="guide"><span class="idx">03</span>Reference</button>
+  </nav>
+
+  <div class="hdr-right">
+    <span class="status"><span class="led" id="led"></span><span id="apiStatus">LINK…</span></span>
+    <span class="clock" id="clock">--:--:--</span>
+    <button class="sq-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">◐</button>
+  </div>
+</header>
+
+<!-- ================= KPI STRIP ================= -->
+<section class="strip" id="kpis">
+  <div class="cell"><label>AVG TURNAROUND</label><output id="k-tat">—</output><small>completion − arrival</small></div>
+  <div class="cell"><label>AVG WAITING</label><output id="k-wt">—</output><small>turnaround − burst</small></div>
+  <div class="cell"><label>AVG RESPONSE</label><output id="k-rt">—</output><small>first run − arrival</small></div>
+  <div class="cell"><label>CPU UTIL</label><output id="k-cpu">—</output><div class="ticks" id="k-cpu-bar"></div></div>
+  <div class="cell"><label>THROUGHPUT</label><output id="k-thr">—</output><small>proc / unit</small></div>
+  <div class="cell"><label>MAKESPAN</label><output id="k-mk">—</output><small id="k-cs">ctx switches —</small></div>
+</section>
+
+<main>
+  <!-- ================= SIMULATE ================= -->
+  <section class="view active" id="view-simulator">
+    <div class="sim-grid">
+
+      <!-- LEFT: output -->
+      <div class="col-out">
+        <div class="panel">
+          <div class="panel-hd">
+            <span class="ttl">// TIMELINE</span>
+            <span class="meta" id="ganttSub">awaiting execution</span>
+          </div>
+          <div class="panel-bd">
+            <div class="lanes-scroll"><div class="lanes" id="gantt"><div class="placeholder">NO SCHEDULE LOADED</div></div></div>
+            <div class="seq" id="sequence"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <span class="ttl">// PROCESS TABLE</span>
+            <button class="link-btn" id="csvBtn" disabled>EXPORT .CSV ↓</button>
+          </div>
+          <div class="panel-bd flush">
+            <div class="tbl-wrap">
+              <table class="rtable" id="rtable"><thead></thead><tbody><tr><td class="placeholder-cell">— no data —</td></tr></tbody></table>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" id="decisionsCard" hidden>
+          <div class="panel-hd">
+            <span class="ttl">// HRRN DECISION LOG</span>
+            <span class="meta">ratio = (wait + burst) / burst</span>
+          </div>
+          <div class="panel-bd flush"><div class="log" id="decisions"></div></div>
+        </div>
+      </div>
+
+      <!-- RIGHT: controls -->
+      <aside class="col-ctl">
+        <div class="panel">
+          <div class="panel-hd"><span class="ttl">// POLICY</span></div>
+          <div class="algo-list" id="algoTabs"></div>
+          <p class="algo-desc" id="algoDesc"></p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <span class="ttl">// WORKLOAD</span>
+            <span class="actions">
+              <button class="link-btn" id="sampleBtn">SAMPLE</button>
+              <button class="link-btn" id="randomBtn">RANDOM</button>
+              <button class="link-btn" id="clearBtn">CLEAR</button>
+            </span>
+          </div>
+          <div class="panel-bd flush">
+            <table class="ptable" id="ptable">
+              <thead><tr><th>PID</th><th>ARR</th><th>BURST</th><th class="col-priority">PRIO</th><th></th></tr></thead>
+              <tbody id="pbody"></tbody>
+            </table>
+            <button class="add-row" id="addBtn">+ ADD PROCESS</button>
+          </div>
+          <div class="quantum" id="quantumWrap">
+            <label for="quantum">TIME QUANTUM</label>
+            <div class="stepper">
+              <button type="button" data-step="-1">−</button>
+              <input type="number" id="quantum" min="1" max="100" value="2" />
+              <button type="button" data-step="1">+</button>
+            </div>
+          </div>
+          <div class="err" id="errorBox" hidden></div>
+        </div>
+
+        <button class="exec" id="runBtn"><span>EXECUTE</span><span class="kbd">CTRL ↵</span></button>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ================= COMPARE ================= -->
+  <section class="view" id="view-compare">
+    <div class="panel">
+      <div class="panel-hd">
+        <span class="ttl">// BENCHMARK</span>
+        <span class="meta" id="cmpSub">all policies · same workload</span>
+        <button class="link-btn" id="cmpBtn">RE-RUN ↻</button>
+      </div>
+      <div class="seg" id="cmpMetricTabs">
+        <button class="active" data-metric="avg_waiting">AVG WAITING</button>
+        <button data-metric="avg_turnaround">AVG TURNAROUND</button>
+        <button data-metric="avg_response">AVG RESPONSE</button>
+        <button data-metric="context_switches">CTX SWITCHES</button>
+      </div>
+      <div class="panel-bd"><div id="cmpBars"></div></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-hd"><span class="ttl">// RESULTS MATRIX</span><span class="meta">▲ = best in column</span></div>
+      <div class="panel-bd flush"><div class="tbl-wrap"><table class="rtable" id="cmpTable"></table></div></div>
+    </div>
+  </section>
+
+  <!-- ================= REFERENCE ================= -->
+  <section class="view" id="view-guide">
+    <div class="panel">
+      <div class="panel-hd"><span class="ttl">// POLICY REFERENCE</span></div>
+      <div class="panel-bd flush"><div class="tbl-wrap"><table class="rtable ref" id="guideGrid"></table></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-hd"><span class="ttl">// FORMULAS</span></div>
+      <div class="panel-bd flush">
+        <div class="formulas">
+          <div><b>TURNAROUND</b><span>= completion − arrival</span></div>
+          <div><b>WAITING</b><span>= turnaround − burst</span></div>
+          <div><b>RESPONSE</b><span>= first cpu time − arrival</span></div>
+          <div><b>RESPONSE RATIO</b><span>= (waiting + burst) / burst</span></div>
+          <div><b>CPU UTIL</b><span>= busy time / makespan × 100</span></div>
+          <div><b>THROUGHPUT</b><span>= processes / makespan</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="ftr">
+  <span>OPERATING SYSTEMS · CPU SCHEDULING</span>
+  <span>FASTAPI BACKEND · <a href="/docs" target="_blank">/docs</a></span>
+</footer>
+
+<div class="toast" id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
